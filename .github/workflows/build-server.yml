@@ -1,46 +1,26 @@
-name: Build Golang Server
-
-on: 
-  # pull:
-  #   branches: [main]
-  workflow_dispatch:
-
+name: Build Windows receiver
+on: [workflow_dispatch, pull_request]
+permissions:
+  contents: read
 jobs:
-  Build-Server:
-    runs-on: ubuntu-latest
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        arch: [amd64, '386']
     steps:
-      - uses: actions/checkout@v3
-      - name: Build
-        uses: crazy-max/ghaction-xgo@v2
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
         with:
-          xgo_version: latest
-          go_version: latest
-          dest: build
-          prefix: vtablet
-          targets: windows/amd64,windows/386
-          # targets: windows/amd64,windows/386,linux/amd64,darwin/amd64,darwin/arm64
-          v: true
-          x: true
-          race: false
-          ldflags: -H=windowsgui -s -w
-          buildmode: default
-          trimpath: true
-          working_dir: ./server
-          
-      - name: Run UPX
-        uses: crazy-max/ghaction-upx@v2
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - run: go build -trimpath -buildvcs=false -ldflags="-H=windowsgui" -o ../vtablet.exe .
+        working-directory: server
+        env:
+          GOOS: windows
+          GOARCH: ${{ matrix.arch }}
+          CGO_ENABLED: '0'
+      - uses: actions/upload-artifact@v4
         with:
-          version: latest
-          files: |
-            server/build/*.exe
-          args: --best
-
-      - uses: actions/upload-artifact@v3
-        with:
-          name: vTablet_server_windows_386
-          path: server/build/vtablet-windows-386.exe
-
-      - uses: actions/upload-artifact@v3
-        with:
-          name: vTablet_server_windows_amd64
-          path: server/build/vtablet-windows-amd64.exe
+          name: vtablet-windows-${{ matrix.arch }}
+          path: vtablet.exe

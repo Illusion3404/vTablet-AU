@@ -1,0 +1,2 @@
+# Members of vtablet can emulate input devices. Grant membership individually.
+SUBSYSTEM=="misc", KERNEL=="uinput", GROUP="vtablet", MODE="0660", OPTIONS+="static_node=uinput"

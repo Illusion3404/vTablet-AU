@@ -1,10 +1,10 @@
 module github.com/Teages/vTablet
 
-go 1.20
+go 1.24.0
 
 require (
 	github.com/Teages/go-autostart v0.0.0-20220902154128-6e07ff286975
-	golang.org/x/sys v0.6.0 // indirect
+	golang.org/x/sys v0.37.0 // indirect
 )
 
 require (
@@ -32,5 +32,5 @@ require (
 	github.com/getlantern/systray v1.2.1
 	github.com/go-ole/go-ole v1.2.6 // indirect
 	github.com/zach-klippenstein/goadb v0.0.0-20201208042340-620e0e950ed7
-	golang.org/x/net v0.8.0
+	golang.org/x/net v0.46.0
 )

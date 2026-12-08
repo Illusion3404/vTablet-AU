@@ -1,107 +1,86 @@
 package main
 
 import (
-	"bytes"
 	"encoding/binary"
+	"errors"
 	"strconv"
+	"time"
 
-	"github.com/Teages/vTablet/internal/logger"
 	"github.com/Teages/vTablet/internal/pointer"
 	"github.com/Teages/vTablet/internal/protocol"
 	"golang.org/x/net/websocket"
 )
 
-var (
-	clientCount = 0
-)
+func clamp(v, low, high int32) int32 {
+	if v < low {
+		return low
+	}
+	if v > high {
+		return high
+	}
+	return v
+}
 
-func pointerServices(screeUid string, c *websocket.Conn) {
-	pd := pointer.Create(screeUid)
+func decode(msg []byte, pd *pointer.AbsPointer, report func() error, ping func(string) error) error {
+	if len(msg)%8 != 0 {
+		return errors.New("incomplete wire record")
+	}
+	for len(msg) > 0 {
+		kind := protocol.EventType(binary.BigEndian.Uint16(msg))
+		code := binary.BigEndian.Uint16(msg[2:])
+		v := int32(binary.BigEndian.Uint32(msg[4:]))
+		msg = msg[8:]
+		switch kind {
+		case protocol.EvSyn:
+			switch protocol.Syn(code) {
+			case protocol.SynReport:
+				if err := report(); err != nil {
+					return err
+				}
+			case protocol.SynPing:
+				if err := ping(strconv.FormatInt(int64(v), 10)); err != nil {
+					return err
+				}
+			}
+		case protocol.EvAbs:
+			switch protocol.Abs(code) {
+			case protocol.AbsX:
+				pd.X = clamp(v, 0, 32767)
+			case protocol.AbsY:
+				pd.Y = clamp(v, 0, 32767)
+			case protocol.AbsPressure:
+				pd.Pressure = uint32(clamp(v, 0, 8192))
+			case protocol.AbsTiltX:
+				pd.TiltX = clamp(v, -32767, 32767)
+			case protocol.AbsTiltY:
+				pd.TiltY = clamp(v, -32767, 32767)
+			}
+		}
+	}
+	return nil
+}
 
-	clientCount++
-	updateConnectState(clientCount)
-	defer func() {
-		clientCount--
-		updateConnectState(clientCount)
-		c.Close()
-		pd.Destroy()
-	}()
-
-	receivedMsg := make([]byte, 512)
-	receivedSize := 0
-	var err error
-
-	responser := func(msg string) error {
-		_, err = c.Write([]byte(msg))
-		if logger.Catch(err) {
+func pointerServices(uid string, c *websocket.Conn) error {
+	pd, err := pointer.Create(uid)
+	if err != nil {
+		return err
+	}
+	defer pd.Destroy()
+	updateConnectState(1)
+	defer updateConnectState(0)
+	c.MaxPayloadBytes = 4096
+	ping := func(value string) error { return websocket.Message.Send(c, value) }
+	for {
+		var packet []byte
+		c.SetDeadline(time.Now().Add(8 * time.Second))
+		if err := websocket.Message.Receive(c, &packet); err != nil {
 			return err
 		}
-		return nil
-	}
-
-	for {
-		receivedSize, err = c.Read(receivedMsg)
-		if logger.Catch(err) {
-			break
-		}
-
-		func(msg []byte) {
-			handler := func(motionType uint16, motionCode uint16, motionValue int32) {
-				motion := protocol.EventType(motionType)
-
-				// syn
-				if motion == protocol.EvSyn {
-					code := protocol.Syn(motionCode)
-					switch code {
-					case protocol.SynReport:
-						pd.Update()
-					case protocol.SynPing:
-						responser(strconv.Itoa(int(motionValue)))
-					}
-				}
-
-				// abs
-				if motion == protocol.EvAbs {
-					code := protocol.Abs(motionCode)
-					switch code {
-					case protocol.AbsX:
-						logger.Log("x %d", motionValue)
-						pd.X = int32(motionValue)
-					case protocol.AbsY:
-						logger.Log("y %d", motionValue)
-						pd.Y = int32(motionValue)
-					case protocol.AbsPressure:
-						logger.Log("pressure %d", motionValue)
-						pd.Pressure = uint32(motionValue)
-					case protocol.AbsTiltX:
-						logger.Log("TiltX %d", motionValue)
-						pd.TiltX = int32(motionValue)
-					case protocol.AbsTiltY:
-						logger.Log("TiltY %d", motionValue)
-						pd.TiltY = int32(motionValue)
-					default:
-						logger.Error("Unknown abs code: %d", code)
-					}
-				}
-			}
-
-			// Pointer Event: type(4) motion(4) value(8), could be multiple
-			for i := 0; i < len(msg); i += 8 {
-				if i+8 > len(msg) {
-					break
-				}
-				motionType := binary.BigEndian.Uint16(msg[i : i+2])
-				motionCode := binary.BigEndian.Uint16(msg[i+2 : i+4])
-				var motionValue int32
-				binary.Read(bytes.NewReader(msg[i+4:i+8]), binary.BigEndian, &motionValue)
-				handler(motionType, motionCode, motionValue)
-			}
-		}(receivedMsg[:receivedSize])
-
-		if logger.Catch(err) {
-			break
+		if string(packet) == "0000" {
+			continue
+		} // Preview 4 web greeting.
+		if err := decode(packet, &pd, pd.Update, ping); err != nil {
+			return err
 		}
 	}
 }
-
-// utils
