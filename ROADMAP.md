@@ -38,3 +38,5 @@ Added a receive-only measurement mode for physical-phone testing before granting
 - Flutter 3.27.1 built the web client and compiled an ARM64 Android AOT payload. The Android SDK license prompt still gates creation of an installable APK. Verify the finished APK with apksigner and aapt before handing it to the phone tester.
 
 The final Flutter static analysis pass reported no issues. Two builds of the native Linux receiver on this host with identical sources, compiler and flags produced SHA-256 `d10e58f85b4c4adb0f9c3a1df9af6f714431cd5701dc9d473c23798aa7057c31`. Independent clean-environment reproduction remains to be tested.
+
+Headless Firefox opened the final self-hosted web release and established a WebSocket session with the Go measurement receiver on loopback. Final Flutter tests passed (2/2). Safari/iOS, physical Android input and gameplay still need device testing.
