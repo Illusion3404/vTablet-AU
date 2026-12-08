@@ -25,7 +25,7 @@ jobs:
       # Build Web
       - run: flutter build web
 
-      - uses: actions/upload-artifact@v2
+      - uses: actions/upload-artifact@v4
         with:
           name: vTablet_client_web
           path: client/build/web

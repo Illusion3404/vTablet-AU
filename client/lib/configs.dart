@@ -1,8 +1,12 @@
 import 'package:vtablet/services/states.dart';
+import 'package:flutter/foundation.dart';
 
 class Configs {
-  static final serverHostSaved =
-      _initConfig<String>("server.host", "localhost:23052");
+  static final serverHostSaved = _initConfig<String>(
+      "server.host",
+      kIsWeb && Uri.base.host != "vtablet.teages.xyz"
+          ? Uri.base.authority
+          : "localhost:23052");
   static final serverHost =
       _initState<String>("server.host", serverHostSaved.get());
 
@@ -18,8 +22,7 @@ class Configs {
   static final ariaRatio = _initConfig<double>("aria.ratio", 16 / 9);
 
   static final inputEnablePen = _initConfig<bool>("input.enable.pen", true);
-  static final inputEnableTouch =
-      _initConfig<bool>("input.enable.touch", false);
+  static final inputEnableTouch = _initConfig<bool>("input.enable.touch", true);
   static final inputEnableMouse =
       _initConfig<bool>("input.enable.mouse", false);
 

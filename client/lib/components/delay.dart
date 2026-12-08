@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
+import 'input_stats.dart';
 import 'package:vtablet/services/connect.dart';
 
 class DelayDialog extends Container {
   DelayDialog({
-    Key? key,
+    super.key,
     Function()? onClick,
+    bool measureAndroid = false,
   }) : super(
-            key: key,
             child: ValueListenableBuilder(
               valueListenable: VTabletWS.delay,
               builder: (context, value, child) => ElevatedButton(
@@ -15,7 +16,14 @@ class DelayDialog extends Container {
                   backgroundColor: getSignalColor(VTabletWS.delay.value),
                   foregroundColor: Colors.black,
                 ),
-                child: Text("${VTabletWS.delay.value} ms"),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  ValueListenableBuilder<int>(
+                    valueListenable: VTabletWS.reportHz,
+                    builder: (_, hz, __) =>
+                        Text('$value ms RTT · $hz reports/s'),
+                  ),
+                  if (measureAndroid) const AndroidInputStats(),
+                ]),
               ),
             ));
   static Color getSignalColor(delay) {

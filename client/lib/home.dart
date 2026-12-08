@@ -31,7 +31,9 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   int currentPageIndex = 0;
 
-  _HomeState() : super() {
+  @override
+  void initState() {
+    super.initState();
     () async {
       try {
         Uri? startUrl;
@@ -42,11 +44,12 @@ class _HomeState extends State<Home> {
         }
         var server = startUrl?.queryParameters["server"] ??
             Configs.serverHostSaved.get();
+        if (!mounted) return;
         setState(() {
           Configs.serverHost.set(server);
         });
         var ans = await Services.fetchData();
-        if (context.mounted) {
+        if (mounted) {
           if (ans) {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(
               content: Text(AppLocalizations.of(context)!

@@ -6,9 +6,10 @@ import 'package:flutter_gen/gen_l10n/localizations.dart';
 
 import 'home.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await ConfigManager.initManager();
   runApp(const App());
-  ConfigManager.initManager();
 }
 
 class App extends StatefulWidget {
@@ -25,7 +26,8 @@ class _AppState extends State<App> {
   bool get useLightMode {
     switch (themeMode) {
       case ThemeMode.system:
-        return SchedulerBinding.instance.window.platformBrightness ==
+        return SchedulerBinding
+                .instance.platformDispatcher.platformBrightness ==
             Brightness.light;
       case ThemeMode.light:
         return true;

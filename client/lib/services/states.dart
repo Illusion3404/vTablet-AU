@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 
 class ConfigManager {
   static Map<String, dynamic> localStroage = {};
-  static SharedPreferences preferences = {} as SharedPreferences;
+  static late SharedPreferences preferences;
 
   static initManager() async {
     preferences = await SharedPreferences.getInstance();

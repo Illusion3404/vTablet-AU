@@ -1,0 +1,29 @@
+pkgname=vtablet-au
+pkgver=3.0.0.r72
+pkgrel=1
+pkgdesc='Virtual tablet receiver for phones and tablets (Linux preview)'
+arch=('x86_64')
+url='https://github.com/Illusion3404/vTablet-AU'
+license=('MIT')
+depends=('glibc')
+makedepends=('go>=1.24' 'linux-api-headers')
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('265fe7afa34b1ea74db7bb32ce11232925ef5fa05d1ca163219ac2a9824b55ac')
+options=('!debug' '!lto')
+
+build() {
+  cd "$srcdir/vtablet-au/server"
+  CGO_ENABLED=1 GOAMD64=v1 go build -mod=readonly -buildvcs=false -trimpath -o vtablet-au .
+}
+
+check() {
+  cd "$srcdir/vtablet-au/server"
+  go test ./...
+}
+
+package() {
+  cd "$srcdir/vtablet-au"
+  install -Dm755 server/vtablet-au "$pkgdir/usr/bin/vtablet-au"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 packaging/linux/70-vtablet-uinput.rules "$pkgdir/usr/share/$pkgname/70-vtablet-uinput.rules"
+}
