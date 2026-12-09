@@ -48,11 +48,15 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
 
 var Mode = "pen"
+var Preview bool
+var Position atomic.Uint64
+var Reports atomic.Uint64
 
 type AbsPointer struct {
 	file               *os.File
@@ -89,6 +93,10 @@ func Create(_ string) (AbsPointer, error) {
 }
 
 func (p *AbsPointer) Update() error {
+	if Preview {
+		Position.Store(uint64(uint32(p.X))<<32 | uint64(uint32(p.Y)))
+		Reports.Add(1)
+	}
 	if p.file == nil {
 		now := time.Now()
 		if p.windowStart.IsZero() {

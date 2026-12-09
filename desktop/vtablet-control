@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Linux desktop controls for the vTablet-AU receiver."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import time
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
+
+
+class ReceiverWindow(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="vTablet-AU")
+        self.set_default_size(640, 520)
+        self.process = None
+        self.position = None
+        self.buffer = b""
+        self.count = self.previous = 0
+        self.tick = time.monotonic()
+        self.closing = False
+        local = Path(__file__).resolve().parents[1] / "dist/vtablet-au"
+        self.binary = str(local) if local.is_file() else shutil.which("vtablet-au")
+        header = Gtk.HeaderBar(title="vTablet-AU", subtitle="Linux receiver")
+        header.set_show_close_button(True)
+        self.set_titlebar(header)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=20)
+        self.add(body)
+        self.settings = Gtk.Grid(column_spacing=12, row_spacing=8)
+        body.pack_start(self.settings, False, False, 0)
+        self.mode = Gtk.ComboBoxText()
+        for value, label in (("pen", "Tablet pen"), ("pointer", "Absolute pointer"), ("measure", "Measure only")):
+            self.mode.append(value, label)
+        self.mode.set_active(0)
+        self.address = Gtk.Entry(text="127.0.0.1:23052")
+        display = Gdk.Display.get_default()
+        monitor = display.get_primary_monitor() or display.get_monitor(0)
+        geometry = monitor.get_geometry()
+        self.width, self.height = (Gtk.SpinButton.new_with_range(1, 32767, 1) for _ in range(2))
+        for column, (label, widget) in enumerate((("Receiver mode", self.mode), ("Listen address", self.address),
+                                                  ("Width", self.width), ("Height", self.height))):
+            self.settings.attach(Gtk.Label(label=label, xalign=0), column, 0, 1, 1)
+            self.settings.attach(widget, column, 1, 1, 1)
+        self.width.set_value(geometry.width)
+        self.height.set_value(geometry.height)
+        frame = Gtk.AspectFrame(xalign=.5, yalign=.5, ratio=geometry.width/geometry.height, obey_child=False)
+        self.surface = Gtk.Fixed()
+        background = Gtk.EventBox()
+        background.set_name("tablet-surface")
+        background.add(self.surface)
+        self.dot = Gtk.EventBox()
+        self.dot.set_name("tablet-position")
+        self.dot.set_size_request(10, 10)
+        self.dot.set_no_show_all(True)
+        self.surface.put(self.dot, 0, 0)
+        css = Gtk.CssProvider()
+        css.load_from_data(b"#tablet-surface { background-color: #152026; } #tablet-position { background-color: #61dfb6; border-radius: 5px; }")
+        Gtk.StyleContext.add_provider_for_screen(self.get_screen(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        frame.add(background)
+        for dimension in (self.width, self.height):
+            dimension.connect("value-changed", lambda _: frame.set_property("ratio", self.width.get_value()/self.height.get_value()))
+        self.surface.connect("size-allocate", lambda *_: self.update_dot())
+        body.pack_start(frame, True, True, 0)
+        bar = Gtk.Box(spacing=12)
+        body.pack_start(bar, False, False, 0)
+        self.state = Gtk.Label(label="Stopped", xalign=0)
+        self.rate = Gtk.Label(label="0 reports/s")
+        self.toggle = Gtk.Button(label="Start receiver")
+        self.toggle.connect("clicked", self.toggle_receiver)
+        self.check = Gtk.Button(label="Check device")
+        self.check.connect("clicked", self.check_device)
+        bar.pack_start(self.state, True, True, 0)
+        bar.pack_start(self.check, False, False, 0)
+        bar.pack_start(self.rate, False, False, 0)
+        bar.pack_start(self.toggle, False, False, 0)
+        self.detail = Gtk.Label(xalign=0, selectable=True, wrap=True)
+        body.pack_start(self.detail, False, False, 0)
+        self.connect("destroy", self.shutdown)
+        GLib.timeout_add_seconds(1, self.refresh_rate)
+
+    def update_dot(self):
+        if self.position is None:
+            self.dot.hide()
+            return
+        x, y = self.position
+        self.surface.move(self.dot, round(x * max(0, self.surface.get_allocated_width()-10) / 32767),
+                          round(y * max(0, self.surface.get_allocated_height()-10) / 32767))
+        self.dot.show()
+
+    def check_device(self, _button):
+        if not self.binary:
+            self.detail.set_text("Build dist/vtablet-au or install the receiver on PATH.")
+            return
+        mode = self.mode.get_active_id()
+        if mode == "measure":
+            self.detail.set_text("Measure only can receive reports without access to /dev/uinput.")
+            return
+        try:
+            result = subprocess.run([self.binary, "-diagnose", "-mode", mode], timeout=2,
+                                    capture_output=True, text=True)
+            self.detail.set_text((result.stderr or result.stdout).strip())
+        except (OSError, subprocess.TimeoutExpired) as error:
+            self.detail.set_text(str(error))
+
+    def toggle_receiver(self, _button):
+        if self.process:
+            self.toggle.set_sensitive(False)
+            self.process.terminate()
+            return
+        if not self.binary:
+            self.detail.set_text("Build dist/vtablet-au or install the receiver on PATH.")
+            return
+        args = [self.binary, "-preview", "-mode", self.mode.get_active_id(),
+                "-addr", self.address.get_text().strip(),
+                "-width", str(self.width.get_value_as_int()), "-height", str(self.height.get_value_as_int())]
+        try:
+            self.process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        except OSError as error:
+            self.detail.set_text(str(error))
+            return
+        self.buffer = b""
+        self.count = self.previous = 0
+        self.tick = time.monotonic()
+        self.detail.set_text("")
+        self.state.set_text("Starting…")
+        self.settings.set_sensitive(False)
+        self.check.set_sensitive(False)
+        self.toggle.set_label("Stop receiver")
+        GLib.io_add_watch(self.process.stdout.fileno(), GLib.PRIORITY_DEFAULT,
+                          GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.read_receiver)
+
+    def read_receiver(self, fd, _condition):
+        chunk = os.read(fd, 8192)
+        if not chunk:
+            self.process.wait()
+            self.process.stdout.close()
+            self.process = None
+            self.position = None
+            self.state.set_text("Stopped")
+            self.rate.set_text("0 reports/s")
+            self.update_dot()
+            self.settings.set_sensitive(True)
+            self.check.set_sensitive(True)
+            self.toggle.set_sensitive(True)
+            self.toggle.set_label("Start receiver")
+            return False
+        lines = (self.buffer + chunk).split(b"\n")
+        self.buffer = lines.pop()
+        for raw in lines:
+            line = raw.decode(errors="replace")
+            if line.startswith("sample "):
+                x, y, self.count = map(int, line.split()[1:])
+                self.position = (x, y) if self.state.get_text() == "Phone connected" else None
+                self.update_dot()
+            elif "connected clients: 1" in line:
+                self.state.set_text("Phone connected")
+            elif "connected clients: 0" in line or "listening on " in line:
+                self.state.set_text("Waiting for phone")
+                self.position = None
+                self.update_dot()
+            else:
+                self.detail.set_text(line)
+        return True
+
+    def refresh_rate(self):
+        now = time.monotonic()
+        if self.process:
+            self.rate.set_text(f"{(self.count-self.previous)/(now-self.tick):.0f} reports/s")
+        self.previous, self.tick = self.count, now
+        return not self.closing
+
+    def shutdown(self, _window):
+        self.closing = True
+        if self.process:
+            self.process.terminate()
+            self.process.wait()
+        Gtk.main_quit()
+
+
+if __name__ == "__main__":
+    window = ReceiverWindow()
+    window.show_all()
+    Gtk.main()

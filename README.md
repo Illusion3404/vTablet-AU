@@ -2,6 +2,12 @@
 
 Use a phone or tablet as an absolute input device. This fork preserves the Flutter Android app, Flutter web client and Windows receiver from [Teages/vTablet](https://github.com/Teages/vTablet). The experimental Linux receiver creates a virtual evdev pen through uinput. See [ROADMAP.md](ROADMAP.md) for actual test coverage.
 
+## Linux receiver window
+
+From the checkout, run `./desktop/vtablet-control`. It uses GTK 3 and PyGObject (Arch packages `gtk3` and `python-gobject`). It launches the receiver at `dist/vtablet-au` or an installed `vtablet-au` on PATH. Build the current receiver from source with `(cd server && GOAMD64=v1 go build -trimpath -o ../dist/vtablet-au .)` after creating the dist directory.
+
+Stop any terminal receiver that already uses port 23052. Select **Tablet pen**, **Absolute pointer** or **Measure only**, then click **Start receiver**. Use the existing USB forwarding and connect from the Android app. The dot shows the latest received position and the counter shows received reports per second. Width and height set the aspect ratio advertised to the phone at connection time. Set the active rectangle on the phone and choose the physical output in KDE tablet settings. Holding at the display edge when a finger leaves the rectangle is expected.
+
 ## Linux and Android test setup
 
 Build with Go 1.24 or newer, GCC and Linux userspace kernel headers. The receiver has no display, GPU or service-manager dependency.

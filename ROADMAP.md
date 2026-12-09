@@ -15,11 +15,11 @@ Starting point: a46e1fc on revival, 71 commits. Earlier commit 8d5b4ef removed p
 
 - Linux Go race tests pass. On the host AMD A10-5750M, Go 1.25.5 decoded the test report in 120.3 ns/op, 0 B/op, 0 allocations/op. The benchmark excludes sockets, kernel writes, rendering and the phone.
 - The user's osu.AppImage identifies itself as 2026.1117.0-lazer and contains OpenTabletDriver assemblies. Startup from the extracted image with an isolated profile initialized SDL3 Wayland and OpenGL on AMD ARUBA. No input was verified by the startup test.
-- The owner installed the Android APK and confirmed cursor movement and osu! gameplay on Arch Linux with KDE Wayland. They reported both modes in use. The active receiver mode was not independently identified. A finger outside the configured active area holds the cursor at a display edge. Verify recovery on re-entry separately in pen and pointer modes.
+- The owner installed the Android APK and confirmed cursor movement and osu! gameplay on Arch Linux with KDE Wayland. They reported both modes in use. The active receiver mode was not independently identified. A finger outside the configured active area holds the cursor at a display edge. The owner confirms that this edge hold matches the desired drawing tablet behavior.
 
 ## Upcoming milestones and release gates
 
-1. Investigate the reported cursor clamping at display edges when input leaves the active tablet area on KDE Wayland. Record monitor dimensions and scale, mapping expectations and pen versus pointer behavior. Record Android version, lazer version and input-rate readings. Check wake lock, rotation, cancellation, cable disconnection and recovery. Compare native MotionEvent history to Flutter callbacks before introducing another Android implementation.
+1. Preserve edge clamping and verify cursor recovery when input returns to the active area. Record monitor dimensions and scale, mapping expectations and pen versus pointer behavior. Record Android version, lazer version and input-rate readings. Check wake lock, rotation, cancellation, cable disconnection and recovery. Compare native MotionEvent history to Flutter callbacks before introducing another Android implementation.
 2. Verify uinput pen and pointer modes in KDE Wayland, XWayland and X11. Measure full window and monitor mapping at fractional scales. Test native lazer, Flatpak and Wine stable separately. Document whether the focused game consumes compositor tablet or pointer events. Check GNOME and Hyprland, then other distributions and OpenRC.
 3. Measure age, tails of jitter, RSS, CPU and loss on the host. Investigate timestamped UDP and rate caps at 125/250/500/1000 Hz. Preserve contact transitions and single-controller ownership. Default to immediate input without smoothing.
 4. Add authenticated pairing, QR/discovery and measured reconnect behavior. Validate iOS Safari on a supported secure origin and build Android install/update coverage.
@@ -40,3 +40,8 @@ Added a receive-only measurement mode for physical-phone testing before granting
 The final Flutter static analysis pass reported no issues. Two builds of the native Linux receiver on this host with identical sources, compiler and flags produced SHA-256 `d10e58f85b4c4adb0f9c3a1df9af6f714431cd5701dc9d473c23798aa7057c31`. Independent clean-environment reproduction remains to be tested.
 
 Headless Firefox opened the final self-hosted web release and established a WebSocket session with the Go measurement receiver on loopback. Final Flutter tests passed (2/2). Safari/iOS testing and quantitative gameplay measurements remain open.
+
+
+### Linux receiver window
+
+Added an optional GTK 3 desktop window with receiver start/stop, exclusive mode selection, listen address, logical dimensions, connection state, received reports/s and a sampled position preview. The GUI smoke test ran on the development desktop with a separate measurement receiver and the Dart input probe. It verified connect, live coordinates, disconnect and stop. The physical gameplay result above predates the GUI. Desktop editing of the phone active area, profile exchange, tray integration and Windows runtime testing remain open.

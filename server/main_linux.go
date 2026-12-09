@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/Teages/vTablet/internal/pointer"
 	"log"
+	"time"
 )
 
 func main() {
@@ -14,7 +15,24 @@ func main() {
 	flag.StringVar(&pointer.Mode, "mode", "pen", "pen, pointer, or measure (receive statistics only)")
 	directory := flag.String("web-dir", "", "serve Flutter web build directory for browser clients")
 	diagnose := flag.Bool("diagnose", false, "create and destroy a device, then exit")
+	preview := flag.Bool("preview", false, "emit sampled coordinates for the desktop window")
 	flag.Parse()
+	if *preview {
+		pointer.Preview = true
+		go func() {
+			ticker := time.NewTicker(125 * time.Millisecond)
+			defer ticker.Stop()
+			var previous uint64
+			for range ticker.C {
+				count := pointer.Reports.Load()
+				if count != previous {
+					xy := pointer.Position.Load()
+					fmt.Printf("sample %d %d %d\n", xy>>32, uint32(xy), count)
+					previous = count
+				}
+			}
+		}()
+	}
 	if *width < 1 || *height < 1 {
 		log.Fatal("width and height must be positive")
 	}
